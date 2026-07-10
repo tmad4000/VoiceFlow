@@ -41,10 +41,9 @@ An iOS custom keyboard extension with a live dictation mic button lives in `iOSK
 Generate the Xcode project with `xcodegen`, run `VoiceFlowKeyboardHost`, then enable the keyboard
 in Settings → General → Keyboard → Keyboards and turn on Full Access.
 ## Setup
-- Launch VoiceFlow
-- Open Settings (⌘,)
-- Enter your AssemblyAI API key
-- Grant Accessibility permissions when prompted
+- Launch VoiceFlow — on first launch a **Setup Assistant** walks you through the three required steps (microphone access, Accessibility permission, API key) with live status checks
+- Reopen it anytime from the menu bar icon → **Setup Assistant...**
+- Or configure manually: open Settings (⌘,), enter your AssemblyAI API key, and grant Accessibility permissions when prompted
 ## Usage
 ### Microphone Modes
 - **Off**: Click when you don't want the app listening at all
