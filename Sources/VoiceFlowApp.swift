@@ -47,6 +47,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var transcriptsPanelMenuItem: NSMenuItem?
     var vocabularyPanelMenuItem: NSMenuItem?
     private var settingsWindow: NSWindow?
+    private var setupAssistantWindow: NSWindow?
     private var panelWindow: FloatingPanelWindow?
     private var commandPanelWindow: CommandPanelWindow?
     private var notesPanelWindow: NotesPanelWindow?
@@ -177,6 +178,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let settingsItem = NSMenuItem(title: "Settings...", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+
+        let setupAssistantItem = NSMenuItem(title: "Setup Assistant...", action: #selector(openSetupAssistant), keyEquivalent: "")
+        setupAssistantItem.target = self
+        menu.addItem(setupAssistantItem)
         
         // Hidden shortcut for pasting last utterance (Ctrl+Cmd+V)
         let pasteItem = NSMenuItem(title: "Paste Last Utterance", action: #selector(pasteLastUtterance), keyEquivalent: "v")
@@ -210,6 +215,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self,
             selector: #selector(openSettings),
             name: Notification.Name("openSettings"),
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(openSetupAssistant),
+            name: Notification.Name("openSetupAssistant"),
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(closeSetupAssistant),
+            name: SetupAssistantView.shouldCloseNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
@@ -310,6 +327,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.setupPTTEventTap()
             }
             .store(in: &cancellables)
+
+        // Show the Setup Assistant on first launch so new users get a guided
+        // path through permissions and API key setup instead of a silent panel.
+        if !UserDefaults.standard.bool(forKey: "has_seen_setup_assistant") {
+            UserDefaults.standard.set(true, forKey: "has_seen_setup_assistant")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.openSetupAssistant()
+            }
+        }
 
         // If not yet trusted, poll every 3s to detect when user grants permission
         if !appState.isAccessibilityGranted {
@@ -1184,6 +1210,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc func openSetupAssistant() {
+        print("[VoiceFlow] openSetupAssistant called")
+        if setupAssistantWindow == nil {
+            let setupView = SetupAssistantView()
+                .environmentObject(appState)
+            let hostingController = NSHostingController(rootView: setupView)
+
+            let window = NSWindow(contentViewController: hostingController)
+            window.title = "VoiceFlow Setup"
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.center()
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+
+            setupAssistantWindow = window
+        } else {
+            setupAssistantWindow?.center()
+        }
+
+        NSApp.setActivationPolicy(.regular)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self = self else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self.setupAssistantWindow?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    @objc func closeSetupAssistant() {
+        setupAssistantWindow?.close()
+    }
+
     private func setupMainMenu() {
         let mainMenu = NSMenu()
         
@@ -1575,8 +1632,13 @@ extension AppDelegate: NSMenuDelegate, NSWindowDelegate {
     }
     
     func windowWillClose(_ notification: Notification) {
-        if let window = notification.object as? NSWindow, window == settingsWindow {
-            NSApp.setActivationPolicy(.accessory)
+        guard let window = notification.object as? NSWindow else { return }
+        if window == settingsWindow || window == setupAssistantWindow {
+            // Only drop back to accessory mode when neither regular window remains visible
+            let other = (window == settingsWindow) ? setupAssistantWindow : settingsWindow
+            if other?.isVisible != true {
+                NSApp.setActivationPolicy(.accessory)
+            }
         }
     }
 

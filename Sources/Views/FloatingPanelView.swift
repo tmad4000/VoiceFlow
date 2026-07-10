@@ -384,6 +384,12 @@ struct FloatingPanelView: View {
                 Label("Voice Commands", systemImage: "command")
             }
 
+            Button {
+                NotificationCenter.default.post(name: Notification.Name("openSetupAssistant"), object: nil)
+            } label: {
+                Label("Setup Assistant", systemImage: "checklist")
+            }
+
             Divider()
 
             // Panels section
